@@ -30,13 +30,6 @@ const tx = (input: unknown): { balance: number; committed: boolean } => {
   }
   return { balance, committed: true };
 };
-const paginate = (input: unknown): unknown[] => {
-  const o = asRecord(input);
-  const values = o.values as unknown[];
-  const page = Number(o.page);
-  const size = Number(o.size);
-  return values.slice((page - 1) * size, page * size);
-};
 const crc = (input: unknown): number => {
   let h = 2166136261;
   for (const c of String(input)) {
@@ -106,14 +99,110 @@ export const dataTasks = [
     (input) => ({ balance: (input as { initial: number }).initial, committed: true }),
   ),
   makeTask(
-    'dat-pagination',
-    'One-based pagination',
+    'dat-lfu',
+    'LFU cache with LRU tie-breaking',
     'Data / Storage',
-    1,
-    'Return one-based page slice.',
-    dataCases.paginate,
-    paginate,
-    (input) => (input as { values: unknown[] }).values,
+    5,
+    'Execute get/put ops on an LFU cache evicting least-frequent (oldest on ties) keys; capacity 0 ignores puts.',
+    [
+      {
+        capacity: 2,
+        ops: [
+          ['put', 'a', 1],
+          ['put', 'b', 2],
+          ['get', 'a'],
+          ['put', 'c', 3],
+          ['get', 'b'],
+          ['get', 'c'],
+        ],
+      },
+      {
+        capacity: 0,
+        ops: [
+          ['put', 'a', 1],
+          ['get', 'a'],
+        ],
+      },
+      {
+        capacity: 2,
+        ops: [
+          ['put', 'x', 10],
+          ['put', 'y', 20],
+          ['put', 'z', 30],
+          ['get', 'x'],
+          ['get', 'y'],
+          ['get', 'z'],
+        ],
+      },
+      {
+        capacity: 2,
+        ops: [
+          ['put', 'a', 1],
+          ['put', 'b', 2],
+          ['get', 'a'],
+          ['get', 'b'],
+          ['put', 'a', 9],
+          ['put', 'c', 3],
+          ['get', 'a'],
+          ['get', 'b'],
+        ],
+      },
+      {
+        capacity: 1,
+        ops: [
+          ['put', 'k', 5],
+          ['get', 'k'],
+          ['put', 'm', 6],
+          ['get', 'k'],
+          ['get', 'm'],
+        ],
+      },
+    ],
+    (input) => {
+      const o = input as { capacity: number; ops: (string | number)[][] };
+      const cap = o.capacity;
+      const store = new Map<string, { val: number; freq: number; tick: number }>();
+      let tick = 0;
+      const out: number[] = [];
+      for (const op of o.ops) {
+        const kind = op[0];
+        const key = String(op[1]);
+        if (kind === 'get') {
+          const item = store.get(key);
+          if (!item) out.push(-1);
+          else {
+            item.freq++;
+            item.tick = ++tick;
+            out.push(item.val);
+          }
+        } else if (cap > 0) {
+          const val = Number(op[2]);
+          const existing = store.get(key);
+          if (existing) {
+            existing.val = val;
+            existing.freq++;
+            existing.tick = ++tick;
+          } else {
+            if (store.size >= cap) {
+              let evictKey = '';
+              let evictFreq = Infinity;
+              let evictTick = Infinity;
+              for (const [k, v] of store) {
+                if (v.freq < evictFreq || (v.freq === evictFreq && v.tick < evictTick)) {
+                  evictKey = k;
+                  evictFreq = v.freq;
+                  evictTick = v.tick;
+                }
+              }
+              store.delete(evictKey);
+            }
+            store.set(key, { val, freq: 1, tick: ++tick });
+          }
+        }
+      }
+      return out;
+    },
+    () => [],
   ),
   makeTask(
     'dat-hash',

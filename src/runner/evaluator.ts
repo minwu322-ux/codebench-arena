@@ -6,6 +6,8 @@ export const evaluateTask = (
   candidate: (input: unknown) => unknown,
 ): EvaluationResult => {
   const start = performance.now();
+  let passedCases = 0;
+  const totalCases = task.cases.length;
   for (const testCase of task.cases) {
     try {
       const expected = task.reference(testCase.input);
@@ -15,13 +17,18 @@ export const evaluateTask = (
           taskId: task.id,
           passed: false,
           durationMs: performance.now() - start,
+          passedCases,
+          totalCases,
           diagnostics: `${testCase.name}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`,
         };
+      passedCases++;
     } catch (error) {
       return {
         taskId: task.id,
         passed: false,
         durationMs: performance.now() - start,
+        passedCases,
+        totalCases,
         diagnostics: `${testCase.name}: ${(error as Error).message}`,
       };
     }
@@ -30,7 +37,9 @@ export const evaluateTask = (
     taskId: task.id,
     passed: true,
     durationMs: performance.now() - start,
-    diagnostics: 'All deterministic cases passed.',
+    passedCases,
+    totalCases,
+    diagnostics: `All ${totalCases} deterministic case(s) passed.`,
   };
 };
 export const passAt1 = (results: readonly EvaluationResult[]): number =>

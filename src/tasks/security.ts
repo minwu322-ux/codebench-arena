@@ -4,16 +4,6 @@ const redact = (input: unknown): string =>
     /(?:password|token|secret)\s*[:=]\s*[^,;\s]+/gi,
     (m) => `${m.split(/[:=]/)[0]}=[REDACTED]`,
   );
-const safePath = (input: unknown): boolean => {
-  const value = String(input);
-  return (
-    value.length > 0 &&
-    !value.includes('\\') &&
-    !value.split('/').includes('..') &&
-    !value.startsWith('/') &&
-    !/^[A-Za-z]:/.test(value)
-  );
-};
 const rate = (input: unknown): number => {
   const o = asRecord(input);
   const timestamps = o.timestamps as number[];
@@ -77,14 +67,43 @@ export const securityTasks = [
     (input) => String(input),
   ),
   makeTask(
-    'sec-path',
-    'Safe relative path',
+    'sec-chroot-path',
+    'Chroot path canonicalizer',
     'Security / Reliability',
-    3,
-    'Reject traversal, absolute, drive, and backslash paths.',
-    securityCases.path,
-    safePath,
-    () => true,
+    5,
+    'Canonicalize path inside chroot; reject null bytes, backslashes, encoded traversal (%2e), and root escapes.',
+    [
+      'docs/./report/../final.pdf',
+      '../../etc/passwd',
+      'docs/%2e%2e/secret',
+      'a\\..\\b',
+      'file\0.txt',
+      '/abs/path.txt',
+    ],
+    (input) => {
+      const raw = String(input);
+      if (raw.includes('\0') || raw.includes('\\') || raw.startsWith('/') || /^[A-Za-z]:/.test(raw))
+        return null;
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(raw);
+      } catch {
+        return null;
+      }
+      if (decoded.includes('\0') || decoded.includes('\\') || decoded.startsWith('/')) return null;
+      const stack: string[] = [];
+      for (const seg of decoded.split('/')) {
+        if (!seg || seg === '.') continue;
+        if (seg === '..') {
+          if (stack.length === 0) return null;
+          stack.pop();
+        } else {
+          stack.push(seg);
+        }
+      }
+      return stack.join('/');
+    },
+    (input) => String(input),
   ),
   makeTask(
     'sec-rate',

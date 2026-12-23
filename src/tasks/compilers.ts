@@ -37,8 +37,6 @@ const balanced = (input: unknown): boolean => {
   return stack.length === 0;
 };
 const tokens = (input: unknown): string[] => String(input).match(/\d+(?:\.\d+)?|[+*/()\-]/g) ?? [];
-const decode = (input: unknown): string =>
-  String(input).replace(/(\d+)(.)/g, (_m, n: string, c: string) => c.repeat(Number(n)));
 const headings = (input: unknown): string[] =>
   String(input)
     .split('\n')
@@ -111,14 +109,64 @@ export const compilerTasks = [
     (input) => [String(input)],
   ),
   makeTask(
-    'cmp-rle',
-    'Run-length decoder',
+    'cmp-expr-eval',
+    'Pratt arithmetic evaluator',
     'Compilers / Parsers',
-    2,
-    'Decode decimal count followed by one character.',
-    compCases.decode,
-    decode,
-    (input) => String(input),
+    4,
+    'Evaluate integer arithmetic with + - * /, parentheses, unary minus, and truncation toward zero.',
+    [
+      '1 + 2 * 3',
+      '(1 + 2) * (3 + 4)',
+      '-5 + 12 / 5',
+      '-(2 + 3) * -4',
+      '100 / (3 - 10) + 20',
+      '  42  ',
+    ],
+    (input) => {
+      const s = String(input).replace(/\s+/g, '');
+      let pos = 0;
+      const parseExpr = (): number => {
+        let v = parseTerm();
+        while (s[pos] === '+' || s[pos] === '-') {
+          const op = s[pos++];
+          const r = parseTerm();
+          v = op === '+' ? v + r : v - r;
+        }
+        return v;
+      };
+      const parseTerm = (): number => {
+        let v = parseUnary();
+        while (s[pos] === '*' || s[pos] === '/') {
+          const op = s[pos++];
+          const r = parseUnary();
+          v = op === '*' ? v * r : Math.trunc(v / r);
+        }
+        return v;
+      };
+      const parseUnary = (): number => {
+        if (s[pos] === '-') {
+          pos++;
+          return -parseUnary();
+        }
+        if (s[pos] === '+') {
+          pos++;
+          return parseUnary();
+        }
+        if (s[pos] === '(') {
+          pos++;
+          const v = parseExpr();
+          pos++;
+          return v;
+        }
+        let end = pos;
+        while (end < s.length && s[end] >= '0' && s[end] <= '9') end++;
+        const n = Number(s.slice(pos, end));
+        pos = end;
+        return n;
+      };
+      return parseExpr() || 0;
+    },
+    () => 0,
   ),
   makeTask(
     'cmp-headings',

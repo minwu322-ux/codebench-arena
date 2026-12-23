@@ -35,12 +35,6 @@ const wildcard = (input: unknown): boolean => {
     .replace(/\?/g, '.');
   return new RegExp(`^${escaped}$`).test(text);
 };
-const csvSearch = (input: unknown): number[] => {
-  const o = asRecord(input);
-  const rows = String(o.text).split('\n');
-  const needle = String(o.needle).toLowerCase();
-  return rows.map((row, i) => (row.toLowerCase().includes(needle) ? i : -1)).filter((i) => i >= 0);
-};
 const normalize = (input: unknown): string =>
   String(input).trim().toLowerCase().replace(/\s+/g, ' ');
 const queryCases = {
@@ -105,14 +99,71 @@ export const queryTasks = [
     () => false,
   ),
   makeTask(
-    'qry-search',
-    'Case-insensitive line search',
+    'qry-bm25',
+    'BM25 ranked document search',
     'Query / Text',
-    1,
-    'Return zero-based lines containing needle.',
-    queryCases.search,
-    csvSearch,
-    () => [],
+    5,
+    'Rank matching documents by Okapi BM25 (k1=1.5, b=0.75) descending, breaking ties by id ascending.',
+    [
+      {
+        docs: [
+          { id: 'd1', text: 'rust systems memory safety' },
+          { id: 'd2', text: 'rust rust compiler llvm' },
+          { id: 'd3', text: 'sql query planner index' },
+        ],
+        query: 'rust',
+      },
+      {
+        docs: [
+          { id: 'a', text: 'raft consensus log' },
+          { id: 'b', text: 'raft leader election log log' },
+          { id: 'c', text: 'paxos consensus' },
+        ],
+        query: 'raft log',
+      },
+      {
+        docs: [{ id: 'x', text: 'hello world' }],
+        query: 'missing',
+      },
+      {
+        docs: [],
+        query: 'empty',
+      },
+      {
+        docs: [
+          { id: 's1', text: 'cache miss rate' },
+          { id: 's2', text: 'cache miss rate cache' },
+        ],
+        query: 'cache rate',
+      },
+    ],
+    (input) => {
+      const o = input as { docs: { id: string; text: string }[]; query: string };
+      const k1 = 1.5;
+      const b = 0.75;
+      const tok = (t: string): string[] => t.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+      const qTerms = [...new Set(tok(o.query))];
+      const docs = o.docs.map((d) => ({ id: d.id, tokens: tok(d.text) }));
+      const N = docs.length;
+      if (N === 0 || qTerms.length === 0) return [];
+      const avgdl = docs.reduce((s, d) => s + d.tokens.length, 0) / N || 1;
+      const scores: { id: string; score: number }[] = [];
+      for (const d of docs) {
+        let score = 0;
+        for (const q of qTerms) {
+          const df = docs.filter((x) => x.tokens.includes(q)).length;
+          if (df === 0) continue;
+          const tf = d.tokens.filter((t) => t === q).length;
+          if (tf === 0) continue;
+          const idf = Math.log((N - df + 0.5) / (df + 0.5) + 1);
+          score += (idf * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * d.tokens.length) / avgdl));
+        }
+        if (score > 0) scores.push({ id: d.id, score });
+      }
+      scores.sort((x, y) => y.score - x.score || x.id.localeCompare(y.id));
+      return scores.map((s) => s.id);
+    },
+    (input) => (input as { docs: { id: string }[] }).docs.map((d) => d.id),
   ),
   makeTask(
     'qry-normalize',

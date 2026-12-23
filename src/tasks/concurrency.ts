@@ -38,10 +38,6 @@ const queue = (input: unknown): number[] => {
   const takes = Number(o.takes);
   return adds.slice(0, Math.max(0, adds.length - takes));
 };
-const once = (input: unknown): number => {
-  const o = asRecord(input);
-  return Number(o.calls) > 0 ? 1 : 0;
-};
 const concurrencyCases = {
   retry: [
     { failures: 2, max: 4 },
@@ -117,13 +113,50 @@ export const concurrencyTasks = [
     (input) => (input as { adds: number[] }).adds,
   ),
   makeTask(
-    'con-once',
-    'Once gate',
+    'con-singleflight',
+    'Keyed singleflight coalescer',
     'Concurrency / Async',
-    1,
-    'At most one successful call.',
-    concurrencyCases.once,
-    once,
-    (input) => Number((input as { calls: number }).calls),
+    4,
+    'Coalesce overlapping in-flight requests sharing a key (start, end, key) and count actual upstream calls.',
+    [
+      [
+        { key: 'a', start: 0, end: 10 },
+        { key: 'a', start: 2, end: 8 },
+        { key: 'a', start: 10, end: 15 },
+      ],
+      [
+        { key: 'x', start: 0, end: 5 },
+        { key: 'y', start: 1, end: 6 },
+        { key: 'x', start: 3, end: 7 },
+      ],
+      [],
+      [
+        { key: 'k', start: 5, end: 9 },
+        { key: 'k', start: 0, end: 4 },
+      ],
+      [
+        { key: 'p', start: 0, end: 10 },
+        { key: 'p', start: 1, end: 2 },
+        { key: 'p', start: 5, end: 20 },
+      ],
+    ],
+    (input) => {
+      const reqs = [...(input as { key: string; start: number; end: number }[])].sort(
+        (a, b) => a.start - b.start || a.end - b.end,
+      );
+      const flightEnd = new Map<string, number>();
+      let calls = 0;
+      const byKey: Record<string, number> = {};
+      for (const r of reqs) {
+        const activeUntil = flightEnd.get(r.key);
+        if (activeUntil === undefined || r.start >= activeUntil) {
+          calls++;
+          byKey[r.key] = (byKey[r.key] ?? 0) + 1;
+          flightEnd.set(r.key, r.end);
+        }
+      }
+      return { calls, byKey };
+    },
+    (input) => ({ calls: (input as unknown[]).length, byKey: {} }),
   ),
 ] as const;

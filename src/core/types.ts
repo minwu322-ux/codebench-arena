@@ -24,6 +24,8 @@ export interface EvaluationResult {
   readonly taskId: string;
   readonly passed: boolean;
   readonly durationMs: number;
+  readonly passedCases?: number;
+  readonly totalCases?: number;
   readonly diagnostics: string;
 }
 export interface BenchmarkReport {
