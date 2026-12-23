@@ -32,3 +32,43 @@ describe('CodeBench Arena task suite', () => {
     expect(passAtK([[result]])).toBe(1);
   });
 });
+
+describe('node:vm sandbox evaluator and multi-baseline report', () => {
+  it('runs valid JS code in sandbox and terminates infinite loops cleanly', async () => {
+    const { evaluateCodeInSandbox } = await import('../runner/sandbox');
+    const task = tasks.find((t) => t.id === 'alg-tarjan-scc')!;
+    const bad = evaluateCodeInSandbox(task, 'function solve() { while (true) {} }', 80);
+    expect(bad.passed).toBe(false);
+    expect(bad.diagnostics.toLowerCase()).toContain('timed out');
+
+    const kmpTask = tasks.find((t) => t.id === 'alg-kmp-matches')!;
+    const good = evaluateCodeInSandbox(
+      kmpTask,
+      `function solve(o) {
+        const out = [];
+        if (!o.pattern) return out;
+        for (let i = 0; i <= o.text.length - o.pattern.length; i++) {
+          if (o.text.slice(i, i + o.pattern.length) === o.pattern) out.push(i);
+        }
+        return out;
+      }`,
+      200,
+    );
+    expect(good.passed, good.diagnostics).toBe(true);
+    expect(good.passedCases).toBe(good.totalCases);
+  });
+
+  it('generates multi-baseline report and Markdown summary table', async () => {
+    const { buildReport, formatMarkdownReport } = await import('../cli/bench');
+    const report = buildReport();
+    expect(report.entries.map((e) => e.name)).toEqual([
+      'reference-solution',
+      'buggy-baseline',
+      'identity-baseline',
+    ]);
+    expect(report.entries[0]!.passAt1).toBe(1);
+    expect(report.entries[1]!.passAt1).toBe(0);
+    const md = formatMarkdownReport(report);
+    expect(md).toContain('| reference-solution | 100.0% |');
+  });
+});

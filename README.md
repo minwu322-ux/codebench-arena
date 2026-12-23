@@ -1,35 +1,33 @@
 # CodeBench Arena
 
-CodeBench Arena is a deterministic benchmark suite for LLM coding and systems-engineering agents. It ships 36 executable TypeScript tasks across six tracks, with trusted references, intentionally defective baselines, a pure evaluator, scoring primitives, and a responsive dashboard.
+![CI](https://github.com/minwu322-ux/codebench-arena/actions/workflows/ci.yml/badge.svg)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+
+Deterministic TypeScript coding benchmark suite covering **6 engineering tracks × 6 tasks (36 total)**, complete with Elo ranking, `pass@1` / `pass@k` scoring, a timeout-enforced `node:vm` sandboxed evaluator, and multi-baseline Markdown/JSON reporting.
+
+## Benchmark Tracks (36 Tasks)
+
+- **Algorithms / Graphs**: Tarjan SCC (`alg-tarjan-scc`), shortest weighted path with lex tie-breaking (`alg-dijkstra-path`), min-heap lexicographical toposort (`alg-lex-toposort`), KMP overlapping matcher (`alg-kmp-matches`), $O(n\log n)$ patience-sorting LIS (`alg-lis-sequence`), sweep-line peak capacity (`alg-sweep-rooms`).
+- **Compilers / Parsers**: Pratt arithmetic evaluator (`cmp-expr-eval`), infix-to-postfix, CSV parser, balanced delimiters, arithmetic lexer, Markdown headings.
+- **Data / Storage**: LFU cache with LRU tie-breaking (`dat-lfu`), LRU cache, atomic transactions, FNV-1a hash, minimum-frequency index, median.
+- **Concurrency / Async**: Keyed singleflight coalescer (`con-singleflight`), retry backoff, semaphore peak, trailing debounce, timeout race, FIFO queue.
+- **Query / Text**: Okapi BM25 ranked search (`qry-bm25`), Levenshtein distance, wildcard matcher, Unicode word extraction, top-K ranking, whitespace normalizer.
+- **Security / Reliability**: Chroot path canonicalizer blocking null/backslash/`%2e%2e` escapes (`sec-chroot-path`), sliding-window rate limiter, secret redaction, retryable HTTP statuses, circuit breaker, schema guard.
+
+## Sandboxed Evaluation & Reporting
+
+- `evaluateCodeInSandbox(task, code, timeoutMs)` (`src/runner/sandbox.ts`) runs untrusted candidate JS inside `node:vm` with `codeGeneration: { strings: false, wasm: false }` and per-case timeout enforcement (terminates infinite loops safely).
+- `buildReport()` + `formatMarkdownReport()` (`src/cli/bench.ts`) score `reference-solution` (100%), `buggy-baseline` (0%), and `identity-baseline`, exporting `reports/latest.json` and `reports/latest.md`.
 
 ## Quickstart
 
 ```bash
-npm install --no-audit --no-fund
-npm run typecheck
-npm test
-npm run build
-npm run dev
+npm install
+npm run dev       # Launch arena dashboard
+npm test          # Vitest suite (116 tests)
+npm run build     # TypeScript check + production build
 ```
 
-Generate the machine-readable benchmark report with `npm run bench`; the CLI writes `reports/latest.json`.
+## Scope & Honest Boundaries
 
-## Tracks and tasks
-
-- Algorithms / Graphs: binary search, rotation, Dijkstra, topological sort, intervals, Kadane
-- Compilers / Parsers: CSV, delimiters, lexer, RLE, Markdown headings, postfix conversion
-- Data / Storage: LRU, frequency index, atomic transaction, pagination, FNV-1a, median
-- Concurrency / Async: retry, semaphore, debounce, timeout, FIFO queue, once gate
-- Query / Text: words, top words, edit distance, wildcard, line search, normalization
-- Security / Reliability: redaction, safe paths, rate limit, retry policy, circuit breaker, schema guards
-
-## Design
-
-References are deterministic pure functions. Every task includes multiple boundary-oriented cases. The test suite verifies all references pass and each buggy baseline fails. The web UI uses React 19, Vite, Tailwind CSS v4, accessible SVG visualizations, and CSS custom properties for light/dark themes.
-
-## Commands
-
-- `npm run typecheck` — strict TypeScript validation
-- `npm test` — Vitest suite
-- `npm run build` — production build
-- `npm run bench` — export `reports/latest.json`
+- `node:vm` provides deterministic timeout control for local benchmarking, not OS-level container/seccomp isolation for adversarial multi-tenant untrusted code execution.
