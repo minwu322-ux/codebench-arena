@@ -72,3 +72,26 @@ describe('node:vm sandbox evaluator and multi-baseline report', () => {
     expect(md).toContain('| reference-solution | 100.0% |');
   });
 });
+
+describe('scalability stress tests', () => {
+  it('computes 200-node Tarjan SCC and 200-element LIS cleanly under 50ms', () => {
+    const sccTask = tasks.find((t) => t.id === 'alg-tarjan-scc')!;
+    const edges: number[][] = [];
+    for (let i = 0; i < 200; i++) edges.push([i, (i + 1) % 200]);
+    const t0 = performance.now();
+    const sccs = sccTask.reference({ nodes: 200, edges }) as number[][];
+    expect(sccs).toHaveLength(1);
+    expect(sccs[0]).toHaveLength(200);
+    expect(performance.now() - t0).toBeLessThan(50);
+
+    const lisTask = tasks.find((t) => t.id === 'alg-lis-sequence')!;
+    const arr = Array.from({ length: 200 }, (_, i) => ((i * 37) % 200) - 100);
+    const t1 = performance.now();
+    const res = lisTask.reference(arr) as { length: number; sequence: number[] };
+    expect(res.length).toBe(res.sequence.length);
+    for (let i = 1; i < res.sequence.length; i++) {
+      expect(res.sequence[i]!).toBeGreaterThan(res.sequence[i - 1]!);
+    }
+    expect(performance.now() - t1).toBeLessThan(50);
+  });
+});

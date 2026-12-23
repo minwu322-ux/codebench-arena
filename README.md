@@ -1,9 +1,11 @@
-# CodeBench Arena
+﻿# CodeBench Arena
 
 ![CI](https://github.com/minwu322-ux/codebench-arena/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 
-Deterministic TypeScript coding benchmark suite covering **6 engineering tracks × 6 tasks (36 total)**, complete with Elo ranking, `pass@1` / `pass@k` scoring, a timeout-enforced `node:vm` sandboxed evaluator, and multi-baseline Markdown/JSON reporting.
+![Preview](docs/preview.png)
+
+Deterministic TypeScript coding benchmark suite covering **6 engineering tracks 脳 6 tasks (36 total)**, complete with Elo ranking, `pass@1` / `pass@k` scoring, a timeout-enforced `node:vm` sandboxed evaluator, and multi-baseline Markdown/JSON reporting.
 
 ## Benchmark Tracks (36 Tasks)
 
